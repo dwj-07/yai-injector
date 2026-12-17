@@ -1,0 +1,7 @@
+{
+  "interaction": {
+    "type": "script",
+    "path": "hook_gadget.js",
+    "on_change": "reload"
+  }
+}
