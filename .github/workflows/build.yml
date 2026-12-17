@@ -1,0 +1,27 @@
+name: Build yai_injector.dylib
+
+on:
+  workflow_dispatch: {}        # 手动触发（网页点按钮）
+  push: {}                    # 任意 push 自动触发
+
+jobs:
+  build:
+    runs-on: macos-13          # 免费 macOS runner（带 Xcode + iOS SDK）
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show SDK
+        run: |
+          xcrun --sdk iphoneos --show-sdk-path
+          clang --version | head -2
+
+      - name: Build injector dylib
+        run: bash build_injector.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yai_injector_dylib
+          path: yai_injector.dylib
+          if-no-files-found: error
