@@ -5,11 +5,13 @@
  * 与 yai_v4_signed.dylib 一起用全能签打包注入，互不干扰。
  *
  * 关键设计（相比 fishhook 版的优势）：
- *   - 完全不用 <mach-o/*.h> / <Security/*.h> / <Foundation/*.h>，只依赖
+ *   - 完全不用 mach-o/Security/Foundation 等 iOS 框架头文件，只依赖
  *     <dlfcn.h> <sys/mman.h> <stdint.h> <string.h> <unistd.h>，零 iOS SDK 头文件。
  *   - 用 arm64 标准 inline hook：在目标函数入口写一条 b 指令（无条件跳转），
  *     跳转到我们的 fake 函数。原函数开头 4 字节先备份，fake 里可选透传。
  *   - 通过 dlsym 拿 SecKeyRawVerify 真实地址，mprotect 改页保护后写跳转。
+ *   - 指令缓存刷新用 libSystem 的 sys_icache_invalidate（iOS 上
+ *     __builtin___clear_cache 会引用不存在的符号 ___clear_cache 导致链接失败）。
  *
  * 编译（macOS + Xcode）：
  *   bash build_injector.sh
@@ -23,6 +25,9 @@
 #include <unistd.h>
 
 typedef int32_t OSStatus;
+
+/* libSystem 提供的指令缓存刷新（无需额外链接，dylib 默认链接 libSystem） */
+extern void sys_icache_invalidate(void *start, size_t len);
 
 /* SecKeyRawVerify 真实签名（SecKeyRef 在 arm64 上是指针）
  * OSStatus SecKeyRawVerify(SecKeyRef key, SecPadding padding,
@@ -63,9 +68,8 @@ static int arm64_hook(void *target, void *fake) {
     }
 
     /* 写入跳转指令 */
-    __builtin___clear_cache((char *)target, (char *)target + 4);
     *(volatile uint32_t *)target = insn;
-    __builtin___clear_cache((char *)target, (char *)target + 4);
+    sys_icache_invalidate((void *)target, 4);
 
     return 0;
 }
